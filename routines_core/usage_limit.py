@@ -11,7 +11,7 @@ JSON: {"label": "5-hour limit", "message": ..., "resume_at": epoch (reset + marg
 Claude Code in `--output-format json` returns one line {"type": "result", "is_error": true, "api_error_status": 429,
 "result": "You've hit your 5-hour limit ... resets 9:50pm (Europe/Paris)"} with a non-zero exit code. The exact time
 (`resetsAt`, seconds) only exists in the `rate_limit_event` of `stream-json`: used when present, otherwise the text.
-Time formats handled: "9:50pm (Europe/Paris)", "10am", "Nov 25", "Nov 25, 6pm (Europe/Paris)".
+Time formats handled: "9:50pm (Europe/Paris)", "10am", "Nov 25", "Nov 25, 6pm (Europe/Paris)", "in 55h53m12s".
 
 Rules: a time already more than an hour past means tomorrow; a date alone means midnight that day (time zone of the
 message, the machine's otherwise). MARGE seconds are added after the reset. No readable time: retry in DEFAUT seconds.
@@ -40,10 +40,10 @@ AGY_QUOTA = re.compile(
     r"too\s+many\s+requests|model\s+quota\s+(?:exhausted|reached)|usage\s+limit\s+reached)(.*)$",
     re.I | re.S,
 )
-RESETS = re.compile(r"resets\s+(?:at\s+|on\s+)?([^·(\n\"]+?)\s*(?:\(([^)\n]{1,40})\))?\s*(?:·|$|\n|\")")
+RESETS = re.compile(r"resets\s+(?:at\s+|on\s+)?([^·(\n\"]+?)\s*(?:\(([^)\n]{1,40})\))?\s*(?:·|$|\n|\")", re.I)
 TIME_RX = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$", re.I)
 DAY_RX = re.compile(r"^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s*(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?)?$", re.I)
-IN_RX = re.compile(r"^in\s+(?:(\d+)\s*h\w*)?\s*(?:(\d+)\s*m\w*)?$", re.I)
+IN_RX = re.compile(r"^in\s+(?:(\d+)\s*h[a-z]*)?\s*(?:(\d+)\s*m[a-z]*)?\s*(?:(\d+)\s*s[a-z]*)?$", re.I)
 
 
 def _fuseau(name):
@@ -90,8 +90,8 @@ def read_when(when, tz=None, now_ts=None):
             return None, False
         return min(dates, key=lambda t: abs((t - now).total_seconds())).timestamp(), True
     m = IN_RX.match(q)
-    if m and (m[1] or m[2]):
-        return now.timestamp() + int(m[1] or 0) * 3600 + int(m[2] or 0) * 60, True
+    if m and any(m.groups()):
+        return now.timestamp() + int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + int(m[3] or 0), True
     return None, False
 
 
